@@ -72,7 +72,6 @@ frappe.pages["bank-import"].on_page_load = function (wrapper) {
   // ── FileUploader ──────────────────────────────────────
   const uploader = new frappe.ui.FileUploader({
     wrapper: $body.find("#upload-area")[0],
-    method: "frappe.client.save",       // 僅佔位，實際上傳用 on_success
     allow_multiple: false,
     restrictions: {
       allowed_file_types: [".csv", ".xlsx", ".xls"],
