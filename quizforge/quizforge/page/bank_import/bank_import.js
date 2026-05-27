@@ -8,6 +8,14 @@ frappe.pages["bank-import"].on_page_load = function (wrapper) {
     single_column: true,
   });
 
+  // FileUploader 是 lazy bundle，需先載入
+  frappe.require("file_uploader.bundle.js", function () {
+    _init_page(wrapper, page);
+  });
+};
+
+function _init_page(wrapper, page) {
+
   // ── 狀態 ──────────────────────────────────────────────
   let uploaded_file_url = null;
   let preview_valid = [];
@@ -256,4 +264,4 @@ frappe.pages["bank-import"].on_page_load = function (wrapper) {
   }
 
   $body.on("click", "#btn-reset, #btn-new-import", _reset);
-};
+}
