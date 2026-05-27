@@ -1,0 +1,183 @@
+{
+  "name": "Question Bank",
+  "creation": "2026-05-27 00:00:00.000000",
+  "modified": "2026-05-27 00:00:00.000000",
+  "modified_by": "Administrator",
+  "owner": "Administrator",
+  "doctype": "DocType",
+  "module": "QuizForge",
+  "name": "Question Bank",
+  "is_single": 0,
+  "is_child_table": 0,
+  "istable": 0,
+  "track_changes": 1,
+  "naming_rule": "Random",
+  "autoname": "hash",
+  "title_field": "question_text",
+  "search_fields": "question_text,question_type,difficulty,topic",
+  "fields": [
+    {
+      "fieldname": "section_question",
+      "fieldtype": "Section Break",
+      "label": "題目內容"
+    },
+    {
+      "fieldname": "question_text",
+      "fieldtype": "Text",
+      "label": "題目內容",
+      "reqd": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "question_type",
+      "fieldtype": "Select",
+      "label": "題型",
+      "reqd": 1,
+      "options": "Single Correct\nMultiple Correct\nTrue / False",
+      "in_list_view": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "column_break_meta",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "difficulty",
+      "fieldtype": "Select",
+      "label": "難度",
+      "reqd": 1,
+      "options": "Easy\nMedium\nHard",
+      "in_list_view": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "mark",
+      "fieldtype": "Int",
+      "label": "分數",
+      "reqd": 1,
+      "default": "1",
+      "description": "Exam Question.mark 評分用（必填，0 → 答對得 0 分）",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "topic",
+      "fieldtype": "Data",
+      "label": "主題 / 章節",
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "category",
+      "fieldtype": "Link",
+      "label": "題庫分類",
+      "options": "Quiz Category Map",
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "tags",
+      "fieldtype": "Data",
+      "label": "標籤"
+    },
+    {
+      "fieldname": "source",
+      "fieldtype": "Data",
+      "label": "來源 / 出處"
+    },
+    {
+      "fieldname": "is_active",
+      "fieldtype": "Check",
+      "label": "啟用",
+      "default": "1"
+    },
+    {
+      "fieldname": "section_options",
+      "fieldtype": "Section Break",
+      "label": "選項與答案"
+    },
+    {
+      "fieldname": "option_a",
+      "fieldtype": "Data",
+      "label": "選項 A"
+    },
+    {
+      "fieldname": "option_b",
+      "fieldtype": "Data",
+      "label": "選項 B"
+    },
+    {
+      "fieldname": "option_c",
+      "fieldtype": "Data",
+      "label": "選項 C"
+    },
+    {
+      "fieldname": "option_d",
+      "fieldtype": "Data",
+      "label": "選項 D"
+    },
+    {
+      "fieldname": "correct_answer",
+      "fieldtype": "Data",
+      "label": "正確答案",
+      "reqd": 1,
+      "description": "填入 A/B/C/D 或 True/False"
+    },
+    {
+      "fieldname": "section_explanation",
+      "fieldtype": "Section Break",
+      "label": "解析"
+    },
+    {
+      "fieldname": "explanation",
+      "fieldtype": "Text",
+      "label": "解析說明"
+    },
+    {
+      "fieldname": "section_sync",
+      "fieldtype": "Section Break",
+      "label": "同步資訊（系統自動維護）",
+      "collapsible": 1
+    },
+    {
+      "fieldname": "lms_question_id",
+      "fieldtype": "Data",
+      "label": "LMS Question ID",
+      "read_only": 1,
+      "description": "sync 回寫欄位，由 Hook 自動填入"
+    },
+    {
+      "fieldname": "sync_status",
+      "fieldtype": "Select",
+      "label": "同步狀態",
+      "options": "Pending\nSynced\nFailed",
+      "default": "Pending",
+      "read_only": 1,
+      "in_list_view": 0
+    },
+    {
+      "fieldname": "last_synced_at",
+      "fieldtype": "Datetime",
+      "label": "最後同步時間",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1,
+      "submit": 0,
+      "cancel": 0,
+      "report": 1,
+      "export": 1,
+      "import": 1,
+      "print": 1,
+      "email": 1
+    }
+  ],
+  "actions": [],
+  "links": [],
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}

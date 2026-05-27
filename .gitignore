@@ -1,7 +1,30 @@
-.DS_Store
+# Python
+__pycache__/
 *.pyc
-*.egg-info
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Node
+node_modules/
+*.min.js
+*.min.css
+
+# 環境
+.env
+.env.*
+!.env.example
+
+# Frappe
+*.log
+site_config.json
+sites/
+
+# IDE
+.vscode/
+.idea/
 *.swp
-tags
-node_modules
-__pycache__
+*.swo
