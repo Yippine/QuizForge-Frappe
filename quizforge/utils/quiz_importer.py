@@ -24,26 +24,36 @@ from frappe import _
 # ── 欄位對應表 ──────────────────────────────────────────────────────────────
 
 COL_MAP = {
-    "題目":   "question_text",
-    "題型":   "question_type",
-    "選項A":  "option_a",
-    "選項B":  "option_b",
-    "選項C":  "option_c",
-    "選項D":  "option_d",
-    "正確答案": "correct_answer",
-    "解析":   "explanation",
-    "分數":   "mark",
-    "難度":   "difficulty",
-    "分類":   "category",
-    "主題":   "topic",
-    "標籤":   "tags",
-    "來源":   "source",
+    "題目":    "question_text",
+    "題型":    "question_type",
+    "選項A":   "option_a",
+    "選項B":   "option_b",
+    "選項C":   "option_c",
+    "選項D":   "option_d",
+    # CSV 實際欄位：簡體「确」+ 問號
+    "正确答案?": "correct_answer",
+    "正確答案?": "correct_answer",   # 繁體帶問號（容錯）
+    "正確答案":  "correct_answer",   # 繁體無問號（容錯）
+    "正确答案":  "correct_answer",   # 簡體無問號（容錯）
+    "解析":    "explanation",
+    "分數":    "mark",
+    "難度":    "difficulty",
+    "分類":    "category",
+    "主題":    "topic",
+    "標籤":    "tags",
+    "來源":    "source",
+    "出題參考": "source",            # ipas-quiz-complete.csv 實際欄位
 }
 
 QUESTION_TYPE_MAP = {
-    "單選": "Single Correct",
-    "多選": "Multiple Correct",
-    "是非": "True / False",
+    # CSV 實際值（帶「題」字）
+    "單選題": "Single Correct",
+    "多選題": "Multiple Correct",
+    "是非題": "True / False",
+    # 簡短形式（容錯）
+    "單選":   "Single Correct",
+    "多選":   "Multiple Correct",
+    "是非":   "True / False",
     # 英文原值直接通過
     "Single Correct":   "Single Correct",
     "Multiple Correct": "Multiple Correct",
@@ -59,7 +69,9 @@ DIFFICULTY_MAP = {
     "Hard":   "Hard",
 }
 
-REQUIRED_COLS = {"題目", "正確答案", "題型"}
+# REQUIRED_COLS 用 COL_MAP 的 key 集合動態解析（見 _validate）
+# 核心必填：題目 + 題型 + 任一正確答案欄位
+REQUIRED_FIELD_TARGETS = {"question_text", "question_type", "correct_answer"}
 DETECTION_COL = "題目"   # 此欄存在 = 正確格式
 
 
@@ -246,15 +258,19 @@ def _validate(row, row_num):
     errors = []
     warnings = []
 
-    # 必填欄位
-    for col in REQUIRED_COLS:
-        if not row.get(col, "").strip():
-            errors.append(f"「{col}」必填")
+    # 必填欄位：透過 COL_MAP 反查 → 以 mapped field 為目標驗證
+    mapped_preview = _map_row(row)
+    for target_field in REQUIRED_FIELD_TARGETS:
+        if not mapped_preview.get(target_field, ""):
+            # 找出對應的中文欄位名稱顯示給使用者
+            zh_names = [k for k, v in COL_MAP.items() if v == target_field]
+            label = "／".join(zh_names) if zh_names else target_field
+            errors.append(f"「{label}」必填")
 
     # 題型值域
     raw_type = row.get("題型", "").strip()
     if raw_type and raw_type not in QUESTION_TYPE_MAP:
-        errors.append(f"「題型」值不合法：{raw_type}（允許：單選/多選/是非/Single Correct/Multiple Correct/True / False）")
+        errors.append(f"「題型」值不合法：{raw_type}（允許：單選題/多選題/是非題）")
 
     # 難度值域（非必填，允許空白，空白後補 Medium）
     raw_diff = row.get("難度", "").strip()
