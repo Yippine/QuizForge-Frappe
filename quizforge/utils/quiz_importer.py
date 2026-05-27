@@ -92,9 +92,10 @@ def parse_file(file_url):
     file_path = _resolve_file_path(file_url)
     rows = _read_file(file_path)
 
+    valid_categories = _load_valid_categories()   # 一次 DB query
     valid, invalid, warnings = [], [], []
-    for i, row in enumerate(rows, start=2):   # 第 1 行是標題，資料從第 2 行起
-        is_valid, errors, warns = _validate(row, i)
+    for i, row in enumerate(rows, start=2):
+        is_valid, errors, warns = _validate(row, i, valid_categories)
         if errors:
             invalid.append({"row_num": i, "errors": errors})
         else:
@@ -129,12 +130,13 @@ def _run_import(file_url, category=""):
     file_path = _resolve_file_path(file_url)
     rows = _read_file(file_path)
 
+    valid_categories = _load_valid_categories()   # 一次 DB query
     success_count = 0
     failed_count = 0
     all_warnings = []
 
     for i, row in enumerate(rows, start=2):
-        is_valid, errors, warns = _validate(row, i)
+        is_valid, errors, warns = _validate(row, i, valid_categories)
         if warns:
             all_warnings.extend([f"第 {i} 行：{w}" for w in warns])
 
@@ -148,8 +150,8 @@ def _run_import(file_url, category=""):
             if category:
                 mapped["category"] = category
 
-            # Link 驗證：category 不存在就清空
-            if mapped.get("category") and not frappe.db.exists("Quiz Category Map", mapped["category"]):
+            # category 不在 valid_categories 就清空（避免 LinkValidation error）
+            if mapped.get("category") and mapped["category"] not in valid_categories:
                 mapped.pop("category", None)
 
             doc = frappe.new_doc("Question Bank")
@@ -308,9 +310,18 @@ def _map_row(row):
 
 # ── 內部：驗證 ───────────────────────────────────────────────────────────────
 
-def _validate(row, row_num):
+def _load_valid_categories():
+    """一次撈所有 Quiz Category Map name，回傳 set（供迴圈 in-memory 檢查）。"""
+    rows = frappe.get_all("Quiz Category Map", fields=["name"], ignore_permissions=True)
+    return {r["name"] for r in rows}
+
+
+def _validate(row, row_num, valid_categories=None):
     """
     驗證單列資料。
+
+    Args:
+        valid_categories: set of valid Quiz Category Map names（外部傳入避免重複 DB query）
 
     回傳：(is_valid: bool, errors: list[str], warnings: list[str])
     """
@@ -321,7 +332,6 @@ def _validate(row, row_num):
     mapped_preview = _map_row(row)
     for target_field in REQUIRED_FIELD_TARGETS:
         if not mapped_preview.get(target_field, ""):
-            # 找出對應的中文欄位名稱顯示給使用者
             zh_names = [k for k, v in COL_MAP.items() if v == target_field]
             label = "／".join(zh_names) if zh_names else target_field
             errors.append(f"「{label}」必填")
@@ -331,7 +341,7 @@ def _validate(row, row_num):
     if raw_type and raw_type not in QUESTION_TYPE_MAP:
         errors.append(f"「題型」值不合法：{raw_type}（允許：單選題/多選題/是非題）")
 
-    # 難度值域（非必填，允許空白，空白後補 Medium）
+    # 難度值域
     raw_diff = row.get("難度", "").strip()
     if raw_diff and raw_diff not in DIFFICULTY_MAP:
         warnings.append(f"「難度」值不認識：{raw_diff}，已自動設為 Medium")
@@ -346,11 +356,12 @@ def _validate(row, row_num):
         except ValueError:
             warnings.append(f"「分數」非整數：{raw_mark}，已自動設為 1")
 
-    # category Link 驗證（若填了才驗）
+    # category 驗證：用傳入的 set，避免每行一次 DB query
     raw_cat = row.get("分類", "").strip()
-    if raw_cat and not frappe.db.exists("Quiz Category Map", raw_cat):
-        warnings.append(f"「分類」{raw_cat} 不存在於 Quiz Category Map，將留空")
-        # 不列為 error，讓匯入繼續；_map_row 會帶入原值，insert 時 Frappe 不強制驗 Link
+    if raw_cat:
+        cats = valid_categories if valid_categories is not None else _load_valid_categories()
+        if raw_cat not in cats:
+            warnings.append(f"「分類」{raw_cat} 不存在於 Quiz Category Map，將留空")
 
     is_valid = len(errors) == 0
     return is_valid, errors, warnings
