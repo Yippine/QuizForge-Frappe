@@ -110,15 +110,22 @@ def parse_file(file_url):
 @frappe.whitelist()
 def import_file(file_url, category=None):
     """
-    實際匯入至 Question Bank。
-
-    Args:
-        file_url: Frappe File URL（/files/xxx 或 /private/files/xxx）
-        category: 覆蓋所有列的 category 值（Quiz Category Map name）
-
-    回傳：
-        { "success": N, "failed": N, "warnings": [...] }
+    大批量匯入：enqueue 背景 job，立即回傳 job_id。
+    UI 輪詢 get_import_status(job_id) 取得進度。
     """
+    job = frappe.enqueue(
+        "quizforge.utils.quiz_importer._run_import",
+        queue="long",
+        timeout=600,
+        file_url=file_url,
+        category=category or "",
+        now=False,
+    )
+    return {"queued": True, "job_id": job.id}
+
+
+def _run_import(file_url, category=""):
+    """背景執行：實際 insert 750 筆。"""
     file_path = _resolve_file_path(file_url)
     rows = _read_file(file_path)
 
@@ -138,14 +145,62 @@ def import_file(file_url, category=None):
 
         try:
             mapped = _map_row(row)
-            # category 參數覆蓋
             if category:
                 mapped["category"] = category
 
-            # Link 驗證：category 不存在就清空，避免 Frappe insert 時 LinkValidation Error
+            # Link 驗證：category 不存在就清空
             if mapped.get("category") and not frappe.db.exists("Quiz Category Map", mapped["category"]):
                 mapped.pop("category", None)
 
+            doc = frappe.new_doc("Question Bank")
+            doc.update(mapped)
+            doc.insert(ignore_permissions=True)
+            success_count += 1
+        except Exception as e:
+            failed_count += 1
+            all_warnings.append(f"第 {i} 行儲存失敗：{str(e)}")
+
+    frappe.db.commit()
+
+    # 結果寫入 cache 供前端輪詢
+    result = {"success": success_count, "failed": failed_count, "warnings": all_warnings[:50]}
+    frappe.cache().set_value(f"quiz_import_done", result, expires_in_sec=3600)
+    return result
+
+
+@frappe.whitelist()
+def get_import_status():
+    """前端輪詢：取得背景匯入結果。"""
+    result = frappe.cache().get_value("quiz_import_done")
+    if result:
+        frappe.cache().delete_value("quiz_import_done")
+        return {"done": True, **result}
+    return {"done": False}
+
+
+# ── 舊版同步介面（保留供小批量使用）──────────────────────────────────────────
+def _import_file_sync(file_url, category=None):
+    """同步版本，僅適合小批量（< 50 筆）。"""
+    file_path = _resolve_file_path(file_url)
+    rows = _read_file(file_path)
+
+    success_count = 0
+    failed_count = 0
+    all_warnings = []
+
+    for i, row in enumerate(rows, start=2):
+        is_valid, errors, warns = _validate(row, i)
+        if warns:
+            all_warnings.extend([f"第 {i} 行：{w}" for w in warns])
+        if errors:
+            failed_count += 1
+            continue
+        try:
+            mapped = _map_row(row)
+            if category:
+                mapped["category"] = category
+            if mapped.get("category") and not frappe.db.exists("Quiz Category Map", mapped["category"]):
+                mapped.pop("category", None)
             doc = frappe.new_doc("Question Bank")
             doc.update(mapped)
             doc.insert(ignore_permissions=True)

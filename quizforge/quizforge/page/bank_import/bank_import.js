@@ -188,15 +188,15 @@ function _init_page(wrapper, page) {
     }
   }
 
-  // ── 匯入 ──────────────────────────────────────────────
+  // ── 匯入（背景 job + 輪詢）──────────────────────────────
   $body.on("click", "#btn-import", function () {
     if (!uploaded_file_url) return;
     const override_cat = $body.find("#override-category").val().trim();
 
     frappe.confirm(
-      `確定匯入 <strong>${preview_valid.length}</strong> 筆有效題目？`,
+      `確定匯入 <strong>${preview_valid.length}</strong> 筆有效題目？（大批量會在背景執行，請稍候）`,
       function () {
-        frappe.show_progress("匯入中…", 50, 100);
+        frappe.show_progress("排入佇列…", 10, 100);
         frappe.call({
           method: "quizforge.utils.quiz_importer.import_file",
           args: {
@@ -204,14 +204,44 @@ function _init_page(wrapper, page) {
             category: override_cat || null,
           },
           callback: function (r) {
-            frappe.hide_progress();
-            if (r.exc) return;
-            _render_result(r.message);
+            if (r.exc) { frappe.hide_progress(); return; }
+            const { queued } = r.message;
+            if (queued) {
+              frappe.show_progress("背景匯入中，請稍候…", 30, 100);
+              _poll_import(0);
+            } else {
+              frappe.hide_progress();
+              _render_result(r.message);
+            }
           },
         });
       }
     );
   });
+
+  function _poll_import(attempt) {
+    if (attempt > 120) {   // 最多等 120 × 3s = 6 分鐘
+      frappe.hide_progress();
+      frappe.msgprint("匯入等待逾時，請至 Question Bank 確認實際筆數。");
+      return;
+    }
+    setTimeout(function () {
+      frappe.call({
+        method: "quizforge.utils.quiz_importer.get_import_status",
+        callback: function (r) {
+          if (r.exc || !r.message) { _poll_import(attempt + 1); return; }
+          const res = r.message;
+          if (res.done) {
+            frappe.hide_progress();
+            _render_result(res);
+          } else {
+            frappe.show_progress("背景匯入中…", Math.min(30 + attempt, 90), 100);
+            _poll_import(attempt + 1);
+          }
+        },
+      });
+    }, 3000);   // 每 3 秒輪詢一次
+  }
 
   function _render_result(result) {
     const { success, failed, warnings } = result;
