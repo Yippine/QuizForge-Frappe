@@ -5,6 +5,9 @@ app_description = "Frappe-based quiz and question bank management system"
 app_email = "Olange.stone@gmail.com"
 app_license = "mit"
 
+# Fixtures（Custom Field / Property Setter / Workflow）
+fixtures = []
+
 # Apps
 # ------------------
 
