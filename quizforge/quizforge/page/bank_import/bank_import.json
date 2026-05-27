@@ -1,0 +1,15 @@
+{
+  "name": "bank-import",
+  "creation": "2026-05-27 00:00:00.000000",
+  "modified": "2026-05-27 00:00:00.000000",
+  "modified_by": "Administrator",
+  "owner": "Administrator",
+  "doctype": "Page",
+  "module": "QuizForge",
+  "page_name": "bank-import",
+  "title": "題庫匯入",
+  "icon": "upload",
+  "roles": [
+    { "role": "System Manager" }
+  ]
+}
