@@ -1,0 +1,281 @@
+# Copyright (c) 2026, Yippine and contributors
+# For license information, please see license.txt
+"""
+quiz_importer.py — CSV/XLSX 雙格式題庫解析器
+
+公開 API（@frappe.whitelist）：
+  parse_file(file_url)              → {valid, invalid, warnings}  預覽用
+  import_file(file_url, category)   → {success, failed, warnings} 實際匯入
+
+內部函式：
+  _read_csv(file_path)  → list[dict]
+  _read_xlsx(file_path) → list[dict]
+  _validate(row, row_num) → (is_valid, errors, warnings)
+  _map_row(row)           → dict（DocType 欄位）
+"""
+
+import csv
+import io
+import os
+
+import frappe
+from frappe import _
+
+# ── 欄位對應表 ──────────────────────────────────────────────────────────────
+
+COL_MAP = {
+    "題目":   "question_text",
+    "題型":   "question_type",
+    "選項A":  "option_a",
+    "選項B":  "option_b",
+    "選項C":  "option_c",
+    "選項D":  "option_d",
+    "正確答案": "correct_answer",
+    "解析":   "explanation",
+    "分數":   "mark",
+    "難度":   "difficulty",
+    "分類":   "category",
+    "主題":   "topic",
+    "標籤":   "tags",
+    "來源":   "source",
+}
+
+QUESTION_TYPE_MAP = {
+    "單選": "Single Correct",
+    "多選": "Multiple Correct",
+    "是非": "True / False",
+    # 英文原值直接通過
+    "Single Correct":   "Single Correct",
+    "Multiple Correct": "Multiple Correct",
+    "True / False":     "True / False",
+}
+
+DIFFICULTY_MAP = {
+    "簡單": "Easy",
+    "中等": "Medium",
+    "困難": "Hard",
+    "Easy":   "Easy",
+    "Medium": "Medium",
+    "Hard":   "Hard",
+}
+
+REQUIRED_COLS = {"題目", "正確答案", "題型"}
+DETECTION_COL = "題目"   # 此欄存在 = 正確格式
+
+
+# ── 公開 API ─────────────────────────────────────────────────────────────────
+
+@frappe.whitelist()
+def parse_file(file_url):
+    """
+    預覽解析結果，不寫入 DB。
+
+    回傳：
+        {
+            "valid":    [{ row_num, ...fields }],
+            "invalid":  [{ row_num, errors: [...] }],
+            "warnings": [{ row_num, messages: [...] }]
+        }
+    """
+    file_path = _resolve_file_path(file_url)
+    rows = _read_file(file_path)
+
+    valid, invalid, warnings = [], [], []
+    for i, row in enumerate(rows, start=2):   # 第 1 行是標題，資料從第 2 行起
+        is_valid, errors, warns = _validate(row, i)
+        if errors:
+            invalid.append({"row_num": i, "errors": errors})
+        else:
+            mapped = _map_row(row)
+            mapped["row_num"] = i
+            valid.append(mapped)
+        if warns:
+            warnings.append({"row_num": i, "messages": warns})
+
+    return {"valid": valid, "invalid": invalid, "warnings": warnings}
+
+
+@frappe.whitelist()
+def import_file(file_url, category=None):
+    """
+    實際匯入至 Question Bank。
+
+    Args:
+        file_url: Frappe File URL（/files/xxx 或 /private/files/xxx）
+        category: 覆蓋所有列的 category 值（Quiz Category Map name）
+
+    回傳：
+        { "success": N, "failed": N, "warnings": [...] }
+    """
+    file_path = _resolve_file_path(file_url)
+    rows = _read_file(file_path)
+
+    success_count = 0
+    failed_count = 0
+    all_warnings = []
+
+    for i, row in enumerate(rows, start=2):
+        is_valid, errors, warns = _validate(row, i)
+        if warns:
+            all_warnings.extend([f"第 {i} 行：{w}" for w in warns])
+
+        if errors:
+            failed_count += 1
+            all_warnings.append(f"第 {i} 行跳過：{'; '.join(errors)}")
+            continue
+
+        try:
+            mapped = _map_row(row)
+            # category 參數覆蓋
+            if category:
+                mapped["category"] = category
+
+            doc = frappe.new_doc("Question Bank")
+            doc.update(mapped)
+            doc.insert(ignore_permissions=True)
+            success_count += 1
+        except Exception as e:
+            failed_count += 1
+            all_warnings.append(f"第 {i} 行儲存失敗：{str(e)}")
+
+    frappe.db.commit()
+    return {
+        "success": success_count,
+        "failed": failed_count,
+        "warnings": all_warnings,
+    }
+
+
+# ── 內部：檔案讀取 ────────────────────────────────────────────────────────────
+
+def _resolve_file_path(file_url):
+    """將 Frappe file_url 轉為本地絕對路徑。"""
+    doc = frappe.get_doc("File", {"file_url": file_url})
+    site_path = frappe.get_site_path()
+    if doc.is_private:
+        return os.path.join(site_path, "private", "files", os.path.basename(doc.file_name))
+    return os.path.join(site_path, "public", "files", os.path.basename(doc.file_name))
+
+
+def _read_file(file_path):
+    """依副檔名分派至 CSV 或 XLSX 讀取器。"""
+    ext = os.path.splitext(file_path)[1].lower()
+    if ext == ".csv":
+        return _read_csv(file_path)
+    elif ext in (".xlsx", ".xls"):
+        return _read_xlsx(file_path)
+    frappe.throw(_("不支援的檔案格式：{0}，請上傳 .csv 或 .xlsx").format(ext))
+
+
+def _read_csv(file_path):
+    """讀取 CSV，回傳 list[dict]（header → value）。"""
+    with open(file_path, encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        rows = [dict(row) for row in reader]
+    _check_format(rows, file_path)
+    return rows
+
+
+def _read_xlsx(file_path):
+    """讀取 XLSX 第一個工作表，回傳 list[dict]。"""
+    from openpyxl import load_workbook
+    wb = load_workbook(file_path, read_only=True, data_only=True)
+    ws = wb.active
+    headers = [str(cell.value).strip() if cell.value else "" for cell in next(ws.iter_rows(min_row=1, max_row=1))]
+    rows = []
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        row_dict = {headers[i]: (str(v).strip() if v is not None else "") for i, v in enumerate(row)}
+        # 跳過全空行
+        if any(v for v in row_dict.values()):
+            rows.append(row_dict)
+    wb.close()
+    _check_format(rows, file_path)
+    return rows
+
+
+def _check_format(rows, file_path):
+    """偵測欄位格式：DETECTION_COL 存在 = 正確格式。"""
+    if not rows:
+        frappe.throw(_("檔案為空：{0}").format(os.path.basename(file_path)))
+    first_keys = set(rows[0].keys())
+    if DETECTION_COL not in first_keys:
+        frappe.throw(
+            _("格式錯誤：找不到「{0}」欄位。請確認使用標準題庫範本（需含：題目、題型、選項A~D、正確答案）。").format(DETECTION_COL)
+        )
+
+
+# ── 內部：欄位映射 ────────────────────────────────────────────────────────────
+
+def _map_row(row):
+    """將原始 dict（中文 key）對映至 Question Bank DocType 欄位。"""
+    mapped = {}
+    for zh_col, field in COL_MAP.items():
+        raw = row.get(zh_col, "").strip()
+        if not raw:
+            continue
+
+        if field == "question_type":
+            mapped[field] = QUESTION_TYPE_MAP.get(raw, raw)
+        elif field == "difficulty":
+            mapped[field] = DIFFICULTY_MAP.get(raw, "Medium")
+        elif field == "mark":
+            try:
+                mapped[field] = int(raw)
+            except ValueError:
+                mapped[field] = 1   # 預設 1 分
+        else:
+            mapped[field] = raw
+
+    # 必填預設補齊
+    if "mark" not in mapped:
+        mapped["mark"] = 1
+    if "difficulty" not in mapped:
+        mapped["difficulty"] = "Medium"
+
+    return mapped
+
+
+# ── 內部：驗證 ───────────────────────────────────────────────────────────────
+
+def _validate(row, row_num):
+    """
+    驗證單列資料。
+
+    回傳：(is_valid: bool, errors: list[str], warnings: list[str])
+    """
+    errors = []
+    warnings = []
+
+    # 必填欄位
+    for col in REQUIRED_COLS:
+        if not row.get(col, "").strip():
+            errors.append(f"「{col}」必填")
+
+    # 題型值域
+    raw_type = row.get("題型", "").strip()
+    if raw_type and raw_type not in QUESTION_TYPE_MAP:
+        errors.append(f"「題型」值不合法：{raw_type}（允許：單選/多選/是非/Single Correct/Multiple Correct/True / False）")
+
+    # 難度值域（非必填，允許空白，空白後補 Medium）
+    raw_diff = row.get("難度", "").strip()
+    if raw_diff and raw_diff not in DIFFICULTY_MAP:
+        warnings.append(f"「難度」值不認識：{raw_diff}，已自動設為 Medium")
+
+    # 分數數字驗證
+    raw_mark = row.get("分數", "").strip()
+    if raw_mark:
+        try:
+            m = int(raw_mark)
+            if m <= 0:
+                warnings.append(f"「分數」為 {m}，已自動設為 1")
+        except ValueError:
+            warnings.append(f"「分數」非整數：{raw_mark}，已自動設為 1")
+
+    # category Link 驗證（若填了才驗）
+    raw_cat = row.get("分類", "").strip()
+    if raw_cat and not frappe.db.exists("Quiz Category Map", raw_cat):
+        warnings.append(f"「分類」{raw_cat} 不存在於 Quiz Category Map，將留空")
+        # 不列為 error，讓匯入繼續；_map_row 會帶入原值，insert 時 Frappe 不強制驗 Link
+
+    is_valid = len(errors) == 0
+    return is_valid, errors, warnings
