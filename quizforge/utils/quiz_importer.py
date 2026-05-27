@@ -142,6 +142,10 @@ def import_file(file_url, category=None):
             if category:
                 mapped["category"] = category
 
+            # Link 驗證：category 不存在就清空，避免 Frappe insert 時 LinkValidation Error
+            if mapped.get("category") and not frappe.db.exists("Quiz Category Map", mapped["category"]):
+                mapped.pop("category", None)
+
             doc = frappe.new_doc("Question Bank")
             doc.update(mapped)
             doc.insert(ignore_permissions=True)
