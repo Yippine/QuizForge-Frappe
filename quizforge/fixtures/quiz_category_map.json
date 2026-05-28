@@ -1,0 +1,13 @@
+[
+ {
+  "category_name": "IPAS-L11",
+  "description": null,
+  "docstatus": 0,
+  "doctype": "Quiz Category Map",
+  "is_active": 1,
+  "lms_course": null,
+  "lms_quiz": "l11",
+  "modified": "2026-05-27 09:38:54.158346",
+  "name": "IPAS-L11"
+ }
+]

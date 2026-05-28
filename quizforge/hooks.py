@@ -5,8 +5,16 @@ app_description = "Frappe-based quiz and question bank management system"
 app_email = "Olange.stone@gmail.com"
 app_license = "mit"
 
-# Fixtures（Custom Field / Property Setter / Workflow）
-fixtures = []
+# Fixtures（Workspace + Quiz Category Map 預設分類）
+fixtures = [
+    {
+        "dt": "Workspace",
+        "filters": [["module", "=", "QuizForge"]],
+    },
+    {
+        "dt": "Quiz Category Map",
+    },
+]
 
 # Apps
 # ------------------
@@ -140,13 +148,13 @@ fixtures = []
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+    "Question Bank": {
+        "after_insert": "quizforge.quizforge.sync.on_question_bank_save",
+        "on_update":    "quizforge.quizforge.sync.on_question_bank_save",
+        "on_trash":     "quizforge.quizforge.sync.on_question_bank_trash",
+    }
+}
 
 # Scheduled Tasks
 # ---------------

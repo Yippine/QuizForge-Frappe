@@ -80,40 +80,57 @@ DETECTION_COL = "題目"   # 此欄存在 = 正確格式
 @frappe.whitelist()
 def parse_file(file_url):
     """
-    預覽解析結果，不寫入 DB。
-
-    回傳：
-        {
-            "valid":    [{ row_num, ...fields }],
-            "invalid":  [{ row_num, errors: [...] }],
-            "warnings": [{ row_num, messages: [...] }]
-        }
+    預覽解析：enqueue 背景 job，立即回傳 job_id。
+    前端輪詢 get_parse_result() 取結果（同 import_file 模式，避免 UI 鎖住）。
     """
-    file_path = _resolve_file_path(file_url)
-    rows = _read_file(file_path)
+    job = frappe.enqueue(
+        "quizforge.utils.quiz_importer._run_parse",
+        queue="short",
+        timeout=120,
+        file_url=file_url,
+        now=False,
+    )
+    return {"queued": True, "job_id": job.id}
 
-    valid_categories = _load_valid_categories()   # 一次 DB query
-    valid, invalid, warnings = [], [], []
-    for i, row in enumerate(rows, start=2):
-        is_valid, errors, warns = _validate(row, i, valid_categories)
-        if errors:
-            invalid.append({"row_num": i, "errors": errors})
-        else:
-            mapped = _map_row(row)
-            mapped["row_num"] = i
-            valid.append(mapped)
-        if warns:
-            warnings.append({"row_num": i, "messages": warns})
 
-    return {"valid": valid, "invalid": invalid, "warnings": warnings}
+@frappe.whitelist()
+def get_parse_result():
+    """前端輪詢：取得背景解析結果。"""
+    result = frappe.cache().get_value("quiz_parse_done")
+    if result:
+        frappe.cache().delete_value("quiz_parse_done")
+        return {"done": True, **result}
+    return {"done": False}
+
+
+def _run_parse(file_url):
+    """背景執行：解析檔案，結果寫入 cache。"""
+    try:
+        file_path = _resolve_file_path(file_url)
+        rows = _read_file(file_path)
+        valid_categories = _load_valid_categories()
+        valid, invalid, warnings = [], [], []
+        for i, row in enumerate(rows, start=2):
+            is_valid, errors, warns = _validate(row, i, valid_categories)
+            if errors:
+                invalid.append({"row_num": i, "errors": errors})
+            else:
+                mapped = _map_row(row)
+                mapped["row_num"] = i
+                valid.append(mapped)
+            if warns:
+                warnings.append({"row_num": i, "messages": warns})
+        result = {"valid": valid, "invalid": invalid, "warnings": warnings, "error": None}
+    except Exception as e:
+        result = {"valid": [], "invalid": [], "warnings": [], "error": str(e)}
+
+    frappe.cache().set_value("quiz_parse_done", result, expires_in_sec=300)
+    return result
 
 
 @frappe.whitelist()
 def import_file(file_url, category=None):
-    """
-    大批量匯入：enqueue 背景 job，立即回傳 job_id。
-    UI 輪詢 get_import_status(job_id) 取得進度。
-    """
+    """enqueue 背景 job，以 job.id 為 cache key 隔離每次匯入。"""
     job = frappe.enqueue(
         "quizforge.utils.quiz_importer._run_import",
         queue="long",
@@ -125,13 +142,17 @@ def import_file(file_url, category=None):
     return {"queued": True, "job_id": job.id}
 
 
-def _run_import(file_url, category=""):
-    """背景執行：實際 insert 750 筆。"""
+def _run_import(file_url, category="", job_id=None):
+    """背景執行：去重後 insert，結果以 job_id 為 cache key。"""
+    import rq
+    _job_id = job_id or rq.get_current_job().id if _safe_rq_job() else "fallback"
+
     file_path = _resolve_file_path(file_url)
     rows = _read_file(file_path)
 
-    valid_categories = _load_valid_categories()   # 一次 DB query
+    valid_categories = _load_valid_categories()
     success_count = 0
+    skipped_count = 0
     failed_count = 0
     all_warnings = []
 
@@ -150,9 +171,14 @@ def _run_import(file_url, category=""):
             if category:
                 mapped["category"] = category
 
-            # category 不在 valid_categories 就清空（避免 LinkValidation error）
             if mapped.get("category") and mapped["category"] not in valid_categories:
                 mapped.pop("category", None)
+
+            # 去重：以 question_text 判斷是否已存在
+            q_text = mapped.get("question_text", "").strip()
+            if q_text and frappe.db.exists("Question Bank", {"question_text": q_text}):
+                skipped_count += 1
+                continue
 
             doc = frappe.new_doc("Question Bank")
             doc.update(mapped)
@@ -164,18 +190,34 @@ def _run_import(file_url, category=""):
 
     frappe.db.commit()
 
-    # 結果寫入 cache 供前端輪詢
-    result = {"success": success_count, "failed": failed_count, "warnings": all_warnings[:50]}
-    frappe.cache().set_value(f"quiz_import_done", result, expires_in_sec=3600)
+    result = {
+        "success": success_count,
+        "skipped": skipped_count,
+        "failed": failed_count,
+        "warnings": all_warnings[:50],
+    }
+    cache_key = f"quiz_import_done_{_job_id}"
+    frappe.cache().set_value(cache_key, result, expires_in_sec=3600)
     return result
 
 
+def _safe_rq_job():
+    try:
+        import rq
+        return rq.get_current_job() is not None
+    except Exception:
+        return False
+
+
 @frappe.whitelist()
-def get_import_status():
-    """前端輪詢：取得背景匯入結果。"""
-    result = frappe.cache().get_value("quiz_import_done")
+def get_import_status(job_id=None):
+    """前端輪詢：以 job_id 為 key 取結果，避免 singleton race。"""
+    if not job_id:
+        return {"done": False}
+    cache_key = f"quiz_import_done_{job_id}"
+    result = frappe.cache().get_value(cache_key)
     if result:
-        frappe.cache().delete_value("quiz_import_done")
+        frappe.cache().delete_value(cache_key)
         return {"done": True, **result}
     return {"done": False}
 
@@ -222,12 +264,34 @@ def _import_file_sync(file_url, category=None):
 # ── 內部：檔案讀取 ────────────────────────────────────────────────────────────
 
 def _resolve_file_path(file_url):
-    """將 Frappe file_url 轉為本地絕對路徑。"""
-    doc = frappe.get_doc("File", {"file_url": file_url})
+    """將 Frappe file_url 轉為本地絕對路徑。
+
+    優先從 file_url 路徑前綴直接推算（無 DB query）；
+    無法識別時 fallback 至 DB get_value + 雙路徑掃描。
+    """
     site_path = frappe.get_site_path()
-    if doc.is_private:
-        return os.path.join(site_path, "private", "files", os.path.basename(doc.file_name))
-    return os.path.join(site_path, "public", "files", os.path.basename(doc.file_name))
+
+    # 快速路徑：從 URL 前綴直接推算，避免 DB query 掛起
+    if file_url.startswith("/private/files/"):
+        path = os.path.join(site_path, "private", "files",
+                            os.path.basename(file_url))
+        if os.path.exists(path):
+            return path
+    elif file_url.startswith("/files/"):
+        path = os.path.join(site_path, "public", "files",
+                            os.path.basename(file_url))
+        if os.path.exists(path):
+            return path
+
+    # Fallback：DB 查詢 + 雙路徑掃描
+    file_name = frappe.db.get_value("File", {"file_url": file_url}, "file_name")
+    if not file_name:
+        frappe.throw(_(f"找不到檔案記錄：{file_url}"))
+    for base in ("public/files", "private/files"):
+        path = os.path.join(site_path, base, os.path.basename(file_name))
+        if os.path.exists(path):
+            return path
+    frappe.throw(_(f"檔案不存在於磁碟：{file_name}"))
 
 
 def _read_file(file_path):

@@ -90,20 +90,69 @@ function _init_page(wrapper, page) {
     },
   });
 
-  // ── 解析預覽 ──────────────────────────────────────────
+  // ── 解析預覽（enqueue 模式，不鎖畫面）──────────────────
   function _do_parse(file_url) {
-    frappe.show_progress("解析中…", 30, 100);
+    // 非鎖畫面的輕量提示
+    $body.find("#step-preview").addClass("d-none");
+    $body.find("#upload-area").after(
+      '<div id="parse-loading" class="text-muted mt-3">' +
+      '<i class="fa fa-spinner fa-spin mr-1"></i>解析中，請稍候…</div>'
+    );
+
     frappe.call({
       method: "quizforge.utils.quiz_importer.parse_file",
       args: { file_url: file_url },
+      freeze: false,        // ← 不鎖畫面
       callback: function (r) {
-        frappe.hide_progress();
-        if (r.exc) return;
-        const { valid, invalid, warnings } = r.message;
-        preview_valid = valid;
-        _render_preview(valid, invalid, warnings);
+        if (r.exc || !r.message) {
+          $body.find("#parse-loading").remove();
+          console.error("[bank-import] parse_file failed:", r.exc);
+          frappe.msgprint({ title: "排程失敗", message: String(r.exc || "未知錯誤"), indicator: "red" });
+          return;
+        }
+        const { queued, job_id } = r.message;
+        if (queued) {
+          _poll_parse(job_id, 0);
+        } else {
+          // fallback：同步回傳（不應發生）
+          $body.find("#parse-loading").remove();
+          _render_preview(r.message.valid, r.message.invalid, r.message.warnings);
+        }
+      },
+      error: function () {
+        $body.find("#parse-loading").remove();
+        frappe.msgprint({ title: "網路錯誤", message: "無法連線至伺服器，請重新整理頁面。", indicator: "red" });
       },
     });
+  }
+
+  function _poll_parse(job_id, attempt) {
+    if (attempt > 40) {   // 最多 40 × 3s = 120s
+      $body.find("#parse-loading").remove();
+      frappe.msgprint({ title: "解析超時", message: "背景解析超過 2 分鐘，請確認檔案格式並重試。", indicator: "red" });
+      return;
+    }
+    setTimeout(function () {
+      frappe.call({
+        method: "quizforge.utils.quiz_importer.get_parse_result",
+        freeze: false,
+        callback: function (r) {
+          if (r.exc || !r.message) { _poll_parse(job_id, attempt + 1); return; }
+          const res = r.message;
+          if (res.done) {
+            $body.find("#parse-loading").remove();
+            if (res.error) {
+              frappe.msgprint({ title: "解析錯誤", message: frappe.utils.escape_html(res.error), indicator: "red" });
+              return;
+            }
+            preview_valid = res.valid;
+            _render_preview(res.valid, res.invalid, res.warnings);
+          } else {
+            _poll_parse(job_id, attempt + 1);
+          }
+        },
+      });
+    }, 3000);
   }
 
   function _render_preview(valid, invalid, warnings) {
@@ -188,71 +237,93 @@ function _init_page(wrapper, page) {
     }
   }
 
-  // ── 匯入（背景 job + 輪詢）──────────────────────────────
+  // ── 匯入（背景 job + 輪詢，不鎖畫面）──────────────────────
   $body.on("click", "#btn-import", function () {
     if (!uploaded_file_url) return;
     const override_cat = $body.find("#override-category").val().trim();
 
     frappe.confirm(
-      `確定匯入 <strong>${preview_valid.length}</strong> 筆有效題目？（大批量會在背景執行，請稍候）`,
+      `確定匯入 <strong>${preview_valid.length}</strong> 筆有效題目？（大批量會在背景執行）`,
       function () {
-        frappe.show_progress("排入佇列…", 10, 100);
+        // 非鎖畫面：在按鈕旁顯示 spinner
+        $("#btn-import").prop("disabled", true).html(
+          '<i class="fa fa-spinner fa-spin mr-1"></i>排入佇列…'
+        );
         frappe.call({
           method: "quizforge.utils.quiz_importer.import_file",
+          freeze: false,
           args: {
             file_url: uploaded_file_url,
             category: override_cat || null,
           },
           callback: function (r) {
-            if (r.exc) { frappe.hide_progress(); return; }
-            const { queued } = r.message;
+            if (r.exc || !r.message) {
+              $("#btn-import").prop("disabled", false).html('<i class="fa fa-upload mr-1"></i>確認匯入');
+              return;
+            }
+            const { queued, job_id } = r.message;
             if (queued) {
-              frappe.show_progress("背景匯入中，請稍候…", 30, 100);
-              _poll_import(0);
+              $("#btn-import").html('<i class="fa fa-spinner fa-spin mr-1"></i>背景匯入中…');
+              _poll_import(0, job_id);
             } else {
-              frappe.hide_progress();
+              $("#btn-import").prop("disabled", false).html('<i class="fa fa-upload mr-1"></i>確認匯入');
               _render_result(r.message);
             }
+          },
+          error: function () {
+            $("#btn-import").prop("disabled", false).html('<i class="fa fa-upload mr-1"></i>確認匯入');
           },
         });
       }
     );
   });
 
-  function _poll_import(attempt) {
+  function _poll_import(attempt, job_id) {
     if (attempt > 120) {   // 最多等 120 × 3s = 6 分鐘
-      frappe.hide_progress();
-      frappe.msgprint("匯入等待逾時，請至 Question Bank 確認實際筆數。");
+      $("#btn-import").prop("disabled", false).html('<i class="fa fa-upload mr-1"></i>確認匯入');
+      frappe.msgprint({
+        title: "匯入逾時",
+        message: "背景 job 超過 6 分鐘未回應。<br>請至 <a href='/app/question-bank'>Question Bank</a> 確認實際匯入筆數，或重試。",
+        indicator: "orange",
+      });
       return;
     }
     setTimeout(function () {
       frappe.call({
         method: "quizforge.utils.quiz_importer.get_import_status",
+        args: { job_id: job_id },
+        freeze: false,
         callback: function (r) {
-          if (r.exc || !r.message) { _poll_import(attempt + 1); return; }
+          if (r.exc || !r.message) { _poll_import(attempt + 1, job_id); return; }
           const res = r.message;
           if (res.done) {
-            frappe.hide_progress();
+            $("#btn-import").prop("disabled", false).html('<i class="fa fa-upload mr-1"></i>確認匯入');
             _render_result(res);
           } else {
-            frappe.show_progress("背景匯入中…", Math.min(30 + attempt, 90), 100);
-            _poll_import(attempt + 1);
+            const pct = Math.min(30 + attempt, 95);
+            $("#btn-import").html(`<i class="fa fa-spinner fa-spin mr-1"></i>匯入中 ${pct}%…`);
+            _poll_import(attempt + 1, job_id);
           }
         },
       });
-    }, 3000);   // 每 3 秒輪詢一次
+    }, 3000);
   }
 
   function _render_result(result) {
-    const { success, failed, warnings } = result;
+    const { success, skipped = 0, failed, warnings } = result;
     let html = `
       <div class="row mb-3">
-        <div class="col-md-6">
+        <div class="col-md-4">
           <div class="alert alert-success mb-0">
             <strong>✅ 成功匯入：${success} 筆</strong>
           </div>
         </div>
-        <div class="col-md-6">
+        <div class="col-md-4">
+          <div class="alert alert-info mb-0">
+            <strong>⏭ 已存在跳過：${skipped} 筆</strong>
+          </div>
+        </div>
+        <div class="col-md-4">
           <div class="alert alert-${failed > 0 ? "danger" : "secondary"} mb-0">
             <strong>${failed > 0 ? "❌" : "—"} 失敗：${failed} 筆</strong>
           </div>
