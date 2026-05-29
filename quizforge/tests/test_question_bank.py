@@ -54,11 +54,15 @@ class TestQuestionBankDocType(FrappeTestCase):
             self.assertIn(f, field_names, f"Question Bank 缺少欄位：{f}")
 
     def tearDown(self):
-        # 清除本次測試建立的題目
-        for suffix in ["-001", "-002", "-003"]:
-            name = frappe.db.get_value("Question Bank",
-                                       {"question_text": f"整合測試題目{suffix}"}, "name")
-            if name:
-                doc = frappe.get_doc("Question Bank", name)
-                doc.delete(ignore_permissions=True)
+        # 清除本次測試建立的題目（含 LMS Question 連帶清理）
+        names = frappe.get_all(
+            "Question Bank",
+            filters={"question_text": ["like", "整合測試題目%"]},
+            fields=["name", "lms_question_id"],
+            ignore_permissions=True,
+        )
+        for row in names:
+            if row.get("lms_question_id"):
+                frappe.db.delete("LMS Question", row["lms_question_id"])
+            frappe.db.delete("Question Bank", row["name"])
         frappe.db.commit()
