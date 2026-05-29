@@ -5,7 +5,7 @@ app_description = "Frappe-based quiz and question bank management system"
 app_email = "Olange.stone@gmail.com"
 app_license = "mit"
 
-# Fixtures（Workspace + Quiz Category Map 預設分類）
+# Fixtures（Workspace + Quiz Category Map + 預設學員帳號）
 fixtures = [
     {
         "dt": "Workspace",
@@ -13,6 +13,10 @@ fixtures = [
     },
     {
         "dt": "Quiz Category Map",
+    },
+    {
+        "dt": "User",
+        "filters": [["name", "=", "yippine@leosys.com"]],
     },
 ]
 
@@ -94,7 +98,7 @@ fixtures = [
 # ------------
 
 # before_install = "quizforge.install.before_install"
-# after_install = "quizforge.install.after_install"
+after_install = "quizforge.install.after_install"
 
 # Uninstallation
 # ------------
