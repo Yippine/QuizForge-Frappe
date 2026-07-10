@@ -8,8 +8,24 @@ app_license = "mit"
 # Fixtures（Workspace + Quiz Category Map + 預設學員帳號）
 fixtures = [
     {
+        # Workspace — iPAS Exam（唯一入口，public=1）+ QuizForge（隱不刪）
+        # + 需持久化 public=0 的原生 Workspace 名單（S3：原生全隱不刪）
         "dt": "Workspace",
-        "filters": [["module", "=", "QuizForge"]],
+        "filters": [["name", "in", [
+            # 白名單（public=1）
+            "iPAS Exam",
+            # 自家舊 Workspace（public=0，隱不刪）
+            "QuizForge",
+            # 原生 Workspace（public=0，隱不刪）
+            "Exam Pro",       # exampro
+            "Learning",       # lms
+            "Users",          # frappe/Core
+            "Website",        # frappe/Website
+            "Tools",          # frappe/Automation
+            "Integrations",   # frappe/Integrations
+            "Welcome Workspace",  # frappe/Core
+            "Build",          # frappe/Core
+        ]]],
     },
     {
         "dt": "Quiz Category Map",
@@ -20,21 +36,27 @@ fixtures = [
     },
 ]
 
+# Boot Session（S3 唯一入口：Workspace 白名單動態同步，Layer B）
+boot_session = "quizforge.setup.boot_session.boot_session"
+
 # Apps
 # ------------------
 
 # required_apps = []
 
+# 登入後導流：System User 無 default_workspace 時由 get_default_path()
+# （System Settings.default_app=quizforge → add_to_apps_screen.route）導向 iPAS Exam
+# v15 desk 路由 = /app/{workspace-slug}（slug 全小寫）
+home_page = "app/ipas-exam"
+
 # Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "quizforge",
-# 		"logo": "/assets/quizforge/logo.png",
-# 		"title": "QuizForge",
-# 		"route": "/quizforge",
-# 		"has_permission": "quizforge.api.permission.has_app_permission"
-# 	}
-# ]
+add_to_apps_screen = [
+    {
+        "name": "quizforge",
+        "title": "iPAS Exam",
+        "route": "/app/ipas-exam",
+    }
+]
 
 # Includes in <head>
 # ------------------
@@ -188,6 +210,12 @@ doc_events = {
 
 # Overriding Methods
 # ------------------------------
+
+# /apps 相關 API 只顯示 quizforge（System Manager 放行），見 setup/app_filter.py
+override_whitelisted_methods = {
+    "frappe.apps.get_apps": "quizforge.setup.app_filter.get_apps",
+}
+
 #
 # override_whitelisted_methods = {
 # 	"frappe.desk.doctype.event.event.get_events": "quizforge.event.get_events"
