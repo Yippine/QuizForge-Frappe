@@ -1,0 +1,17 @@
+{
+  "name": "practice-result",
+  "creation": "2026-07-10 00:00:00.000000",
+  "modified": "2026-07-10 00:00:00.000000",
+  "modified_by": "Administrator",
+  "owner": "Administrator",
+  "doctype": "Page",
+  "module": "QuizForge",
+  "page_name": "practice-result",
+  "title": "測驗成績",
+  "icon": "check-square",
+  "standard": "Yes",
+  "roles": [
+    { "role": "System Manager" },
+    { "role": "LMS Student" }
+  ]
+}
