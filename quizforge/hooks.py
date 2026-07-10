@@ -122,6 +122,10 @@ add_to_apps_screen = [
 # before_install = "quizforge.install.before_install"
 after_install = "quizforge.install.after_install"
 
+# zh-TW Layer D：sites/assets/locale 重建後補回 zh_TW 空 .mo stub
+# （阻斷 gettext zh_TW → 簡體 zh.mo fallback，冪等僅補缺），見 setup/i18n.py
+after_migrate = "quizforge.setup.i18n.after_migrate"
+
 # Uninstallation
 # ------------
 

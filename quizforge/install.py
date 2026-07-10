@@ -5,7 +5,16 @@ def after_install():
     """新站安裝 quizforge app 後自動執行的初始化設定。"""
     _setup_system_settings()
     _setup_administrator()
+    _setup_language()
     frappe.db.commit()
+
+
+def _setup_language():
+    """zh-TW 全量部署：語言預設 + Layer D .mo stub（冪等）。"""
+    from quizforge.setup.i18n import ensure_zh_tw_mo_stubs, set_default_language
+
+    set_default_language()
+    ensure_zh_tw_mo_stubs()
 
 
 def _setup_system_settings():
