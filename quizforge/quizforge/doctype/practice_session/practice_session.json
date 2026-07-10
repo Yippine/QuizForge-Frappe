@@ -1,0 +1,166 @@
+{
+  "name": "Practice Session",
+  "creation": "2026-07-10 00:00:00.000000",
+  "modified": "2026-07-10 00:00:00.000000",
+  "modified_by": "Administrator",
+  "owner": "Administrator",
+  "doctype": "DocType",
+  "module": "QuizForge",
+  "is_single": 0,
+  "is_child_table": 0,
+  "istable": 0,
+  "track_changes": 1,
+  "naming_rule": "Expression",
+  "autoname": "format:PS-{YYYY}-{#####}",
+  "search_fields": "user,subject,level,status",
+  "fields": [
+    {
+      "fieldname": "section_setup",
+      "fieldtype": "Section Break",
+      "label": "練習設定"
+    },
+    {
+      "fieldname": "user",
+      "fieldtype": "Link",
+      "label": "使用者",
+      "options": "User",
+      "reqd": 1,
+      "read_only": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "subject",
+      "fieldtype": "Select",
+      "label": "科目",
+      "options": "\n科目1\n科目2\n科目3",
+      "in_list_view": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "level",
+      "fieldtype": "Data",
+      "label": "難度層級",
+      "description": "對應 Question Bank.tags（初級仿真題/中級強化題/高級挑戰題），空 = 全部",
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "column_break_setup",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "question_count",
+      "fieldtype": "Int",
+      "label": "題數",
+      "reqd": 1
+    },
+    {
+      "fieldname": "duration_minutes",
+      "fieldtype": "Int",
+      "label": "作答時間（分鐘）",
+      "reqd": 1
+    },
+    {
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "label": "狀態",
+      "options": "In Progress\nSubmitted\nExpired",
+      "default": "In Progress",
+      "in_list_view": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "section_time",
+      "fieldtype": "Section Break",
+      "label": "時間紀錄"
+    },
+    {
+      "fieldname": "started_at",
+      "fieldtype": "Datetime",
+      "label": "開始時間"
+    },
+    {
+      "fieldname": "column_break_time",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "submitted_at",
+      "fieldtype": "Datetime",
+      "label": "提交時間"
+    },
+    {
+      "fieldname": "section_score",
+      "fieldtype": "Section Break",
+      "label": "成績"
+    },
+    {
+      "fieldname": "score",
+      "fieldtype": "Float",
+      "label": "得分",
+      "read_only": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "column_break_score",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "total_marks",
+      "fieldtype": "Float",
+      "label": "總分",
+      "read_only": 1
+    },
+    {
+      "fieldname": "percentage",
+      "fieldtype": "Percent",
+      "label": "得分率",
+      "read_only": 1
+    },
+    {
+      "fieldname": "section_questions",
+      "fieldtype": "Section Break",
+      "label": "題目明細"
+    },
+    {
+      "fieldname": "questions",
+      "fieldtype": "Table",
+      "label": "題目",
+      "options": "Practice Session Question"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1,
+      "submit": 0,
+      "cancel": 0,
+      "report": 1,
+      "export": 1,
+      "import": 1,
+      "print": 1,
+      "email": 1
+    },
+    {
+      "role": "LMS Student",
+      "read": 1,
+      "write": 0,
+      "create": 0,
+      "delete": 0,
+      "submit": 0,
+      "cancel": 0,
+      "report": 0,
+      "export": 0,
+      "import": 0,
+      "print": 0,
+      "email": 0,
+      "if_owner": 1
+    }
+  ],
+  "actions": [],
+  "links": [],
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}

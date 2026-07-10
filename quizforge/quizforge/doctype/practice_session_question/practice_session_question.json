@@ -1,0 +1,84 @@
+{
+  "name": "Practice Session Question",
+  "creation": "2026-07-10 00:00:00.000000",
+  "modified": "2026-07-10 00:00:00.000000",
+  "modified_by": "Administrator",
+  "owner": "Administrator",
+  "doctype": "DocType",
+  "module": "QuizForge",
+  "is_single": 0,
+  "is_child_table": 1,
+  "istable": 1,
+  "fields": [
+    {
+      "fieldname": "question_bank",
+      "fieldtype": "Link",
+      "label": "題庫題目",
+      "options": "Question Bank",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "seq",
+      "fieldtype": "Int",
+      "label": "題序",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "question_text",
+      "fieldtype": "Text",
+      "label": "題目快照",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "option_a",
+      "fieldtype": "Data",
+      "label": "選項 A"
+    },
+    {
+      "fieldname": "option_b",
+      "fieldtype": "Data",
+      "label": "選項 B"
+    },
+    {
+      "fieldname": "option_c",
+      "fieldtype": "Data",
+      "label": "選項 C"
+    },
+    {
+      "fieldname": "option_d",
+      "fieldtype": "Data",
+      "label": "選項 D"
+    },
+    {
+      "fieldname": "user_answer",
+      "fieldtype": "Data",
+      "label": "作答"
+    },
+    {
+      "fieldname": "correct_answer",
+      "fieldtype": "Data",
+      "label": "正確答案快照"
+    },
+    {
+      "fieldname": "is_correct",
+      "fieldtype": "Check",
+      "label": "答對"
+    },
+    {
+      "fieldname": "marks",
+      "fieldtype": "Float",
+      "label": "配分"
+    },
+    {
+      "fieldname": "explanation",
+      "fieldtype": "Text",
+      "label": "解析快照"
+    }
+  ],
+  "permissions": [],
+  "actions": [],
+  "links": [],
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}

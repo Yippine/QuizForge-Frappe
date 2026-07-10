@@ -67,6 +67,13 @@
       "in_standard_filter": 1
     },
     {
+      "fieldname": "subject",
+      "fieldtype": "Select",
+      "label": "科目",
+      "options": "\n科目1\n科目2\n科目3",
+      "in_standard_filter": 1
+    },
+    {
       "fieldname": "category",
       "fieldtype": "Link",
       "label": "題庫分類",
