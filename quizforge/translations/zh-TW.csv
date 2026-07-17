@@ -4415,7 +4415,7 @@ Maximum {0} rows allowed,最多允許{0}列
 Me,我
 Meaning of Different Permission Types:,各權限類型說明：
 "Meaning of Submit, Cancel, Amend",已提交，取消，修訂的含義
-Medium,中
+Medium,中等
 Meeting,會議
 Meeting:Communication,會議
 Meeting:Event,會議
@@ -8837,3 +8837,8 @@ Descending,遞減
 Ascending,遞增
 Liked By,按讚者
 Liked by me,我按讚的
+Single Correct,單選題
+Multiple Correct,多選題
+True / False,是非題
+Easy,簡單
+Hard,困難
