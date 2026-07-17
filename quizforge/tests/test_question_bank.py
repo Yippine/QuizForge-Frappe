@@ -8,6 +8,9 @@ from frappe.tests.utils import FrappeTestCase
 
 class TestQuestionBankDocType(FrappeTestCase):
 
+    def setUp(self):
+        self._created = []
+
     def _make_qb(self, suffix=""):
         doc = frappe.get_doc({
             "doctype": "Question Bank",
@@ -22,6 +25,7 @@ class TestQuestionBankDocType(FrappeTestCase):
             "mark": 1,
         })
         doc.insert(ignore_permissions=True)
+        self._created.append(doc.name)
         return doc
 
     def test_insert_and_fetch(self):
@@ -54,15 +58,10 @@ class TestQuestionBankDocType(FrappeTestCase):
             self.assertIn(f, field_names, f"Question Bank 缺少欄位：{f}")
 
     def tearDown(self):
-        # 清除本次測試建立的題目（含 LMS Question 連帶清理）
-        names = frappe.get_all(
-            "Question Bank",
-            filters={"question_text": ["like", "整合測試題目%"]},
-            fields=["name", "lms_question_id"],
-            ignore_permissions=True,
-        )
-        for row in names:
-            if row.get("lms_question_id"):
-                frappe.db.delete("LMS Question", row["lms_question_id"])
-            frappe.db.delete("Question Bank", row["name"])
+        # 依追蹤的 doc names 清理（改名測試不會漏網），含 LMS Question 連帶清理
+        for name in self._created:
+            lms_id = frappe.db.get_value("Question Bank", name, "lms_question_id")
+            if lms_id:
+                frappe.db.delete("LMS Question", lms_id)
+            frappe.db.delete("Question Bank", name)
         frappe.db.commit()
