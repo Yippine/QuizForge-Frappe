@@ -8,6 +8,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from quizforge.practice import (
+    build_availability,
     filter_valid_answers,
     get_leaderboard,
     is_answer_correct,
@@ -87,6 +88,57 @@ class TestAnswerSubsetFilter(unittest.TestCase):
     def test_empty_answers(self):
         self.assertEqual(filter_valid_answers(None, {1, 2}), {})
         self.assertEqual(filter_valid_answers({}, {1, 2}), {})
+
+
+class TestBuildAvailability(unittest.TestCase):
+    """availability 矩陣聚合：空 subject/level 不得重複計數（灌水 bug 回歸測試）"""
+
+    def test_normal_rows_aggregate_to_four_buckets(self):
+        rows = [
+            {"subject": "科目1", "level": "初級", "cnt": 3},
+            {"subject": "科目2", "level": "初級", "cnt": 5},
+        ]
+        avail = build_availability(rows)
+        self.assertEqual(avail["|"], 8)
+        self.assertEqual(avail["科目1|"], 3)
+        self.assertEqual(avail["科目2|"], 5)
+        self.assertEqual(avail["|初級"], 8)
+        self.assertEqual(avail["科目1|初級"], 3)
+
+    def test_empty_subject_not_double_counted(self):
+        # subject 為空字串：("", subject) 兩 key 相同，舊邏輯會對 "|level" 疊兩次
+        rows = [{"subject": "", "level": "初級", "cnt": 7}]
+        avail = build_availability(rows)
+        self.assertEqual(avail["|初級"], 7)
+        self.assertEqual(avail["|"], 7)
+
+    def test_empty_level_not_double_counted(self):
+        rows = [{"subject": "科目1", "level": "", "cnt": 4}]
+        avail = build_availability(rows)
+        self.assertEqual(avail["科目1|"], 4)
+        self.assertEqual(avail["|"], 4)
+
+    def test_both_empty_not_quadruple_counted(self):
+        # 兩軸皆空：舊邏輯 2×2 = 疊四次
+        rows = [{"subject": "", "level": "", "cnt": 10}]
+        avail = build_availability(rows)
+        self.assertEqual(avail, {"|": 10})
+
+    def test_none_treated_as_empty(self):
+        rows = [{"subject": None, "level": None, "cnt": 2}]
+        avail = build_availability(rows)
+        self.assertEqual(avail, {"|": 2})
+
+    def test_total_equals_sum_of_counts(self):
+        # 核心不變量：availability["|"] = 所有記錄 cnt 總和（真實 is_active 總數）
+        rows = [
+            {"subject": "科目1", "level": "初級", "cnt": 100},
+            {"subject": "科目1", "level": "", "cnt": 20},
+            {"subject": "", "level": "中級", "cnt": 30},
+            {"subject": "", "level": "", "cnt": 5},
+        ]
+        avail = build_availability(rows)
+        self.assertEqual(avail["|"], 155)
 
 
 # ── 整合測試（需 Frappe DB）──────────────────────────────────────────────────

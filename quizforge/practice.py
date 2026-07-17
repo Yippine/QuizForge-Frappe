@@ -26,7 +26,7 @@ from frappe.utils import get_datetime, now_datetime
 # 逾時寬限秒數（網路延遲容忍）
 GRACE_SECONDS = 30
 
-# 可選題數
+# 前端快選題數（後端不限定於此：任意 >0 且 ≤ 庫存 的題數皆可）
 ALLOWED_COUNTS = [20, 50]
 
 # 「全部」選項的內部值：空字串
@@ -54,6 +54,26 @@ def is_session_expired(started_at, duration_minutes, now, grace_seconds=GRACE_SE
         minutes=int(duration_minutes), seconds=grace_seconds
     )
     return get_datetime(now) > deadline
+
+
+def build_availability(rows):
+    """subject × level 可用題數矩陣聚合。
+
+    每筆 row（subject/level/cnt）需累加至四個桶：
+    (subject|level)、(全部|level)、(subject|全部)、(全部|全部)。
+    subject/level 為空字串（或 None）時，該軸的「自身桶」與「全部桶」
+    是同一個 key —— 用 set 去重，確保同一筆記錄對每個 key 只累加一次。
+    """
+    availability = {}
+    for r in rows:
+        subject = r.get("subject") or ""
+        level = r.get("level") or ""
+        cnt = r.get("cnt") or 0
+        for s in {"", subject}:
+            for lv in {"", level}:
+                key = f"{s}|{lv}"
+                availability[key] = availability.get(key, 0) + cnt
+    return availability
 
 
 def filter_valid_answers(answers, valid_seqs):
@@ -188,12 +208,7 @@ def get_practice_options():
         """,
         as_dict=True,
     )
-    availability = {}
-    for r in matrix_rows:
-        for s in ("", r.subject):
-            for lv in ("", r.level):
-                key = f"{s}|{lv}"
-                availability[key] = availability.get(key, 0) + r.cnt
+    availability = build_availability(matrix_rows)
 
     return {
         "subjects": subjects,
