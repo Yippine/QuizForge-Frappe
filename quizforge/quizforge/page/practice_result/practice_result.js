@@ -11,6 +11,13 @@ frappe.pages["practice-result"].on_page_load = function (wrapper) {
   const $body = $(wrapper).find(".page-content");
   const esc = frappe.utils.escape_html;
 
+  // 先 escape 再轉換行（防 XSS）：字面 "\n" token 與真正換行符都轉 <br>
+  function fmt_multiline(text) {
+    return esc(String(text == null ? "" : text))
+      .replace(/\\n/g, "<br>")
+      .replace(/\n/g, "<br>");
+  }
+
   const STATUS_LABEL = {
     Submitted: { text: "已完成", cls: "badge-success" },
     Expired: { text: "逾時", cls: "badge-warning" },
@@ -170,7 +177,7 @@ frappe.pages["practice-result"].on_page_load = function (wrapper) {
           cls = "text-danger";
           mark = " ✗";
         }
-        return `<div class="${cls}"><strong>${pair[0]}.</strong> ${esc(String(pair[1]))}${mark}</div>`;
+        return `<div class="${cls}"><strong>${pair[0]}.</strong> ${fmt_multiline(pair[1])}${mark}</div>`;
       })
       .join("");
 
@@ -183,7 +190,7 @@ frappe.pages["practice-result"].on_page_load = function (wrapper) {
     const explanation = (q.explanation || "").trim()
       ? `<details class="mt-2">
            <summary class="text-primary" style="cursor:pointer;">查看解析</summary>
-           <div class="border rounded p-2 mt-1 small" style="white-space:pre-wrap;">${esc(q.explanation)}</div>
+           <div class="border rounded p-2 mt-1 small" style="white-space:pre-wrap;">${fmt_multiline(q.explanation)}</div>
          </details>`
       : "";
 
@@ -194,7 +201,7 @@ frappe.pages["practice-result"].on_page_load = function (wrapper) {
             <strong>第 ${q.seq} 題</strong>
             ${badge}
           </div>
-          <div class="mb-2">${esc(q.question_text || "")}</div>
+          <div class="mb-2">${fmt_multiline(q.question_text)}</div>
           ${opts_html}
           ${answer_line}
           ${explanation}

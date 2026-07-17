@@ -50,6 +50,14 @@ COL_MAP = {
 # 「分類」代碼前綴 → 科目：L11* → 科目1、L12* → 科目2、L13* → 科目3
 SUBJECT_PREFIX_RE = re.compile(r"^L1([1-3])")
 
+# 多行文字欄位：匯入時把字面 "\n" token（反斜線+n）與 CRLF 正規化為真正換行符，
+# 不讓字面 \n 進資料庫（顯示層另有防禦性處理既有殘留）
+MULTILINE_FIELDS = {"question_text", "option_a", "option_b", "option_c", "option_d", "explanation"}
+
+
+def _normalize_newlines(value):
+    return value.replace("\r\n", "\n").replace("\\n", "\n")
+
 
 def derive_subject(topic_value):
     """由「分類」欄位值前綴推導 subject。
@@ -375,6 +383,8 @@ def _map_row(row):
                 mapped[field] = int(raw)
             except ValueError:
                 mapped[field] = 1   # 預設 1 分
+        elif field in MULTILINE_FIELDS:
+            mapped[field] = _normalize_newlines(raw)
         else:
             mapped[field] = raw
 

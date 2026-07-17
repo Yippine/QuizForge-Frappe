@@ -11,6 +11,14 @@ frappe.pages["practice-exam"].on_page_load = function (wrapper) {
   const $body = $(wrapper).find(".page-content");
   const esc = frappe.utils.escape_html;
 
+  // 先 escape 再轉換行，順序不可反（防 XSS）：
+  // 字面 "\n" token（來源 CSV 殘留的反斜線+n）與真正換行符都轉 <br>
+  function fmt_multiline(text) {
+    return esc(String(text == null ? "" : text))
+      .replace(/\\n/g, "<br>")
+      .replace(/\n/g, "<br>");
+  }
+
   // ── State Closure ─────────────────────────────────────
   let state = {
     session: null,       // 場次 name
@@ -210,14 +218,14 @@ frappe.pages["practice-exam"].on_page_load = function (wrapper) {
           <button type="button"
                   class="btn btn-block text-left mb-2 qf-answer ${selected ? "btn-primary" : "btn-outline-secondary"}"
                   data-seq="${q.seq}" data-opt="${pair[0]}">
-            <strong>${pair[0]}.</strong> ${esc(String(pair[1]))}
+            <strong>${pair[0]}.</strong> ${fmt_multiline(pair[1])}
           </button>`;
       })
       .join("");
 
     $body.find("#question-area").html(`
       <div class="text-muted small mb-2">第 ${q.seq} 題／共 ${state.questions.length} 題</div>
-      <div class="mb-3" style="font-size:1.1rem;">${esc(q.question_text || "")}</div>
+      <div class="mb-3" style="font-size:1.1rem;">${fmt_multiline(q.question_text)}</div>
       ${opts_html}
     `);
 

@@ -8,3 +8,4 @@ quizforge.patches.v0_2_0.backfill_subject_from_source
 quizforge.patches.v0_2_0.convert_lms_students_to_system_user
 quizforge.patches.v0_2_0.set_ipas_exam_defaults
 quizforge.patches.v0_3_0.set_zh_tw_language
+quizforge.patches.v0_3_0.normalize_literal_newlines
