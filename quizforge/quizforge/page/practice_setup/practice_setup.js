@@ -22,6 +22,7 @@ frappe.pages["practice-setup"].on_page_load = function (wrapper) {
   };
 
   const DURATIONS = [15, 30, 60];
+  const MAX_DURATION = 480;   // 自訂作答時間上限（分鐘）
 
   // ── 協調層 ────────────────────────────────────────────
   function _init_page() {
@@ -117,15 +118,48 @@ frappe.pages["practice-setup"].on_page_load = function (wrapper) {
       </div>
       <div class="form-group">
         <label class="font-weight-bold">題數</label>
-        <div>${_render_option_buttons("count", counts)}</div>
+        <div class="d-flex flex-wrap align-items-start">
+          ${_render_option_buttons("count", counts)}
+          <div class="input-group input-group-sm mb-2" style="width:190px;">
+            <div class="input-group-prepend">
+              <span class="input-group-text">自訂</span>
+            </div>
+            <input type="number" class="form-control" id="qf-count-custom"
+                   min="1" step="1" placeholder="題數">
+            <div class="input-group-append">
+              <span class="input-group-text">題</span>
+            </div>
+          </div>
+        </div>
+        <small class="text-muted d-block" id="qf-count-hint"></small>
       </div>
       <div class="form-group">
         <label class="font-weight-bold">作答時間</label>
-        <div>${_render_option_buttons("duration", durations)}</div>
+        <div class="d-flex flex-wrap align-items-start">
+          ${_render_option_buttons("duration", durations)}
+          <div class="input-group input-group-sm mb-2" style="width:190px;">
+            <div class="input-group-prepend">
+              <span class="input-group-text">自訂</span>
+            </div>
+            <input type="number" class="form-control" id="qf-duration-custom"
+                   min="1" max="${MAX_DURATION}" step="1" placeholder="分鐘">
+            <div class="input-group-append">
+              <span class="input-group-text">分鐘</span>
+            </div>
+          </div>
+        </div>
+        <small class="text-muted d-block">自訂範圍：1–${MAX_DURATION} 分鐘</small>
       </div>
       <div class="alert alert-info" id="avail-info"></div>
       <button class="btn btn-primary btn-block" id="btn-start">開始測驗</button>
     `);
+    // 重繪時回填自訂值（state 保有非快選值 → 顯示於自訂輸入框）
+    if (Number.isInteger(state.count) && opt.counts.indexOf(state.count) === -1) {
+      $body.find("#qf-count-custom").val(state.count);
+    }
+    if (Number.isInteger(state.duration) && DURATIONS.indexOf(state.duration) === -1) {
+      $body.find("#qf-duration-custom").val(state.duration);
+    }
     _render_active_states();
   }
 
@@ -144,18 +178,37 @@ frappe.pages["practice-setup"].on_page_load = function (wrapper) {
   function _render_availability() {
     const key = `${state.subject}|${state.level}`;
     const avail = (state.options.availability || {})[key] || 0;
-    const enough = avail >= state.count;
+
+    const count_valid = Number.isInteger(state.count) && state.count >= 1;
+    const duration_valid =
+      Number.isInteger(state.duration) &&
+      state.duration >= 1 &&
+      state.duration <= MAX_DURATION;
+    const enough = count_valid && avail >= state.count;
+    const ok = enough && duration_valid;
+
+    // 自訂題數輸入框旁：即時顯示目前條件可用題數上限
+    $body
+      .find("#qf-count-custom")
+      .attr("max", avail)
+      .attr("placeholder", `1–${avail}`);
+    $body.find("#qf-count-hint").text(`目前條件可用題數上限：${avail} 題`);
 
     let html = `目前條件可用題數：<strong>${avail}</strong> 題`;
-    if (!enough) {
+    if (!count_valid) {
+      html += `<br><span class="text-danger">題數需為 ≥ 1 的整數。</span>`;
+    } else if (!enough) {
       html += `<br><span class="text-danger">庫存不足：無法抽 ${state.count} 題，請放寬條件或減少題數。</span>`;
+    }
+    if (!duration_valid) {
+      html += `<br><span class="text-danger">作答時間需為 1–${MAX_DURATION} 分鐘。</span>`;
     }
     $body
       .find("#avail-info")
-      .toggleClass("alert-info", enough)
-      .toggleClass("alert-warning", !enough)
+      .toggleClass("alert-info", ok)
+      .toggleClass("alert-warning", !ok)
       .html(html);
-    $body.find("#btn-start").prop("disabled", !enough || state.starting);
+    $body.find("#btn-start").prop("disabled", !ok || state.starting);
   }
 
   // ── 事件層 ────────────────────────────────────────────
@@ -164,6 +217,23 @@ frappe.pages["practice-setup"].on_page_load = function (wrapper) {
       const group = $(this).data("group");
       const value = $(this).attr("data-value");
       state[group] = group === "count" || group === "duration" ? parseInt(value, 10) : value;
+      // 快選鈕 → 清空對應自訂輸入框
+      if (group === "count") $body.find("#qf-count-custom").val("");
+      if (group === "duration") $body.find("#qf-duration-custom").val("");
+      _render_active_states();
+      _render_availability();
+    });
+
+    $body.on("input", "#qf-count-custom", function () {
+      const v = parseInt($(this).val(), 10);
+      state.count = Number.isInteger(v) ? v : NaN;
+      _render_active_states();   // 自訂值 → 快選鈕全取消 active
+      _render_availability();
+    });
+
+    $body.on("input", "#qf-duration-custom", function () {
+      const v = parseInt($(this).val(), 10);
+      state.duration = Number.isInteger(v) ? v : NaN;
       _render_active_states();
       _render_availability();
     });
