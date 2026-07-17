@@ -17,6 +17,7 @@ quiz_importer.py — CSV/XLSX 雙格式題庫解析器
 import csv
 import io
 import os
+import re
 
 import frappe
 from frappe import _
@@ -38,12 +39,26 @@ COL_MAP = {
     "解析":    "explanation",
     "分數":    "mark",
     "難度":    "difficulty",
-    "分類":    "category",
+    # 「分類」全值進 topic（如 L111人工智慧概念）；subject 由前綴推導（見 derive_subject）
+    "分類":    "topic",
     "主題":    "topic",
-    "標籤":    "tags",
+    "標籤":    "tags",              # 初級仿真題 / 中級強化題 / 高級挑戰題 → level
     "來源":    "source",
     "出題參考": "source",            # ipas-quiz-complete.csv 實際欄位
 }
+
+# 「分類」代碼前綴 → 科目：L11* → 科目1、L12* → 科目2、L13* → 科目3
+SUBJECT_PREFIX_RE = re.compile(r"^L1([1-3])")
+
+
+def derive_subject(topic_value):
+    """由「分類」欄位值前綴推導 subject。
+
+    L11xxx → 科目1；L12xxx → 科目2；L13xxx → 科目3；
+    無法辨識前綴 → None（subject 留空）。
+    """
+    m = SUBJECT_PREFIX_RE.match((topic_value or "").strip())
+    return f"科目{m.group(1)}" if m else None
 
 QUESTION_TYPE_MAP = {
     # CSV 實際值（帶「題」字）
@@ -369,6 +384,12 @@ def _map_row(row):
     if "difficulty" not in mapped:
         mapped["difficulty"] = "Medium"
 
+    # subject：由「分類」代碼前綴推導（L11* → 科目1、L12* → 科目2、L13* → 科目3）
+    if "subject" not in mapped:
+        subject = derive_subject(mapped.get("topic"))
+        if subject:
+            mapped["subject"] = subject
+
     return mapped
 
 
@@ -385,7 +406,9 @@ def _validate(row, row_num, valid_categories=None):
     驗證單列資料。
 
     Args:
-        valid_categories: set of valid Quiz Category Map names（外部傳入避免重複 DB query）
+        valid_categories: set of valid Quiz Category Map names。
+            保留參數以維持呼叫介面相容；「分類」欄已改映射至 topic +
+            subject 前綴推導，不再對 Quiz Category Map 驗證。
 
     回傳：(is_valid: bool, errors: list[str], warnings: list[str])
     """
@@ -420,12 +443,10 @@ def _validate(row, row_num, valid_categories=None):
         except ValueError:
             warnings.append(f"「分數」非整數：{raw_mark}，已自動設為 1")
 
-    # category 驗證：用傳入的 set，避免每行一次 DB query
+    # 分類 → subject 推導檢查：前綴無法辨識時提醒（subject 將留空）
     raw_cat = row.get("分類", "").strip()
-    if raw_cat:
-        cats = valid_categories if valid_categories is not None else _load_valid_categories()
-        if raw_cat not in cats:
-            warnings.append(f"「分類」{raw_cat} 不存在於 Quiz Category Map，將留空")
+    if raw_cat and not derive_subject(raw_cat):
+        warnings.append(f"「分類」{raw_cat} 前綴無法推導科目（預期 L11*/L12*/L13*），subject 將留空")
 
     is_valid = len(errors) == 0
     return is_valid, errors, warnings

@@ -106,6 +106,50 @@ class TestMapRow(unittest.TestCase):
         result = mod._map_row(row)
         self.assertEqual(result["question_type"], "True / False")
 
+    def test_category_maps_to_topic_full_value(self):
+        """「分類」欄全值進 topic（不再映射至 category Link）"""
+        row = {"題目": "X", "題型": "單選題", "正确答案?": "A", "分類": "L111人工智慧概念"}
+        import quizforge.utils.quiz_importer as mod
+        result = mod._map_row(row)
+        self.assertEqual(result["topic"], "L111人工智慧概念")
+        self.assertNotIn("category", result)
+
+    def test_subject_derived_from_category_prefix(self):
+        """L11* → 科目1、L12* → 科目2、L13* → 科目3"""
+        import quizforge.utils.quiz_importer as mod
+        cases = {
+            "L111人工智慧概念": "科目1",
+            "L123生成式AI導入評估規劃": "科目2",
+            "L131某科目三分類": "科目3",
+        }
+        for cat, expected in cases.items():
+            row = {"題目": "X", "題型": "單選題", "正确答案?": "A", "分類": cat}
+            result = mod._map_row(row)
+            self.assertEqual(result.get("subject"), expected, f"分類 {cat} 應推導為 {expected}")
+
+    def test_subject_left_empty_for_unknown_prefix(self):
+        """前綴無法辨識 → subject 留空（不猜測）"""
+        import quizforge.utils.quiz_importer as mod
+        for cat in ("其他分類", "L211不在值域", "L141超出範圍"):
+            row = {"題目": "X", "題型": "單選題", "正确答案?": "A", "分類": cat}
+            result = mod._map_row(row)
+            self.assertNotIn("subject", result, f"分類 {cat} 不應推導出 subject")
+
+    def test_tags_from_label_column(self):
+        """「標籤」欄 → tags（level 值來源）"""
+        row = {"題目": "X", "題型": "單選題", "正确答案?": "A", "標籤": "初級仿真題"}
+        import quizforge.utils.quiz_importer as mod
+        result = mod._map_row(row)
+        self.assertEqual(result["tags"], "初級仿真題")
+
+    def test_derive_subject_pure(self):
+        import quizforge.utils.quiz_importer as mod
+        self.assertEqual(mod.derive_subject("L111人工智慧概念"), "科目1")
+        self.assertEqual(mod.derive_subject("L122生成式AI應用領域與工具使用"), "科目2")
+        self.assertIsNone(mod.derive_subject(""))
+        self.assertIsNone(mod.derive_subject(None))
+        self.assertIsNone(mod.derive_subject("人工智慧概念"))
+
 
 class TestValidate(unittest.TestCase):
     """_validate：必填欄位 + 值域檢查"""
@@ -153,9 +197,18 @@ class TestValidate(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertTrue(any("難度" in w for w in warnings))
 
-    def test_category_not_in_map_is_warning(self):
+    def test_category_unknown_prefix_is_warning(self):
+        """「分類」前綴無法推導科目 → warning（subject 留空），非 error"""
         row = self._good_row()
         row["分類"] = "不存在的分類"
         _, errors, warnings = self._validate(row, valid_categories=set())
         self.assertEqual(errors, [])
         self.assertTrue(any("分類" in w for w in warnings))
+
+    def test_category_known_prefix_no_warning(self):
+        """合法 L11*/L12* 前綴 → 無 warning"""
+        row = self._good_row()
+        row["分類"] = "L111人工智慧概念"
+        _, errors, warnings = self._validate(row, valid_categories=set())
+        self.assertEqual(errors, [])
+        self.assertFalse(any("分類" in w for w in warnings))
