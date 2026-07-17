@@ -164,7 +164,11 @@ frappe.pages["practice-exam"].on_page_load = function (wrapper) {
             <strong id="exam-timer" style="font-size:1.4rem;">--:--</strong>
           </div>
           <div id="exam-progress" class="text-muted"></div>
-          <button class="btn btn-danger btn-sm" id="btn-submit">交卷</button>
+          <div class="d-flex align-items-center">
+            <button type="button" class="btn btn-sm text-muted mr-2" id="btn-kbd-hint"
+                    aria-label="鍵盤快捷鍵說明" style="font-size:1.15rem;padding:0 6px;line-height:1;">⌨</button>
+            <button class="btn btn-danger btn-sm" id="btn-submit">交卷</button>
+          </div>
         </div>
 
         <div class="card mb-3">
@@ -187,6 +191,21 @@ frappe.pages["practice-exam"].on_page_load = function (wrapper) {
         </div>
       </div>
     `);
+
+    // 快捷鍵提示：角落 ⌨ icon，hover/focus 彈出清單（不佔版面）
+    const hint_rows = KBD_HINTS.map(function (pair) {
+      return `<div class="d-flex justify-content-between align-items-center mb-1" style="gap:16px;">
+                <kbd>${pair[0]}</kbd><span class="small">${pair[1]}</span>
+              </div>`;
+    }).join("");
+    $body.find("#btn-kbd-hint").popover({
+      trigger: "hover focus",
+      html: true,
+      placement: "bottom",
+      container: "body",
+      title: "鍵盤快捷鍵",
+      content: `<div style="min-width:220px;">${hint_rows}</div>`,
+    });
   }
 
   function _render_all() {
@@ -319,8 +338,75 @@ frappe.pages["practice-exam"].on_page_load = function (wrapper) {
       });
   }
 
+  // ── 鍵盤快捷鍵 ────────────────────────────────────────
+  const KBD_HINTS = [
+    ["A – D", "選擇對應選項"],
+    ["Enter", "下一題（最後一題＝交卷）"],
+    ["Space", "清空本題作答"],
+  ];
+
+  function _visible_opts(q) {
+    return [
+      ["A", q.option_a],
+      ["B", q.option_b],
+      ["C", q.option_c],
+      ["D", q.option_d],
+    ]
+      .filter(function (pair) {
+        return pair[1] != null && String(pair[1]).trim() !== "";
+      })
+      .map(function (pair) {
+        return pair[0];
+      });
+  }
+
+  function _kbd_handler(e) {
+    if (frappe.get_route()[0] !== "practice-exam") return;
+    if (!state.session || !state.questions.length || state.submitting) return;
+    // 修飾鍵組合（Ctrl/Cmd/Alt）交還瀏覽器與 Frappe 既有快捷鍵
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // 對話框開啟時（如交卷確認）交還控制權，Enter 由 modal 處理
+    if ($(".modal:visible").length) return;
+    // 輸入元件 focus 時不攔截（無障礙與表單相容）
+    const t = e.target;
+    if (t && (/^(input|textarea|select)$/i.test(t.tagName) || t.isContentEditable)) return;
+
+    const q = state.questions[state.current];
+    if (!q) return;
+
+    if (/^[a-dA-D]$/.test(e.key)) {
+      const opt = e.key.toUpperCase();
+      if (_visible_opts(q).indexOf(opt) === -1) return; // 是非題無 C/D
+      e.preventDefault();
+      state.answers[q.seq] = opt;
+      _save_answers();
+      _render_question();
+      _render_nav();
+      _render_progress();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (state.current < state.questions.length - 1) {
+        state.current += 1;
+        _render_question();
+        _render_nav();
+      } else {
+        $body.find("#btn-submit").trigger("click"); // 最後一題：走同一條交卷確認流程
+      }
+    } else if (e.key === " " || e.key === "Spacebar") {
+      e.preventDefault(); // 阻止空白鍵捲動頁面
+      if (state.answers[q.seq] != null) {
+        delete state.answers[q.seq];
+        _save_answers();
+        _render_question();
+        _render_nav();
+        _render_progress();
+      }
+    }
+  }
+
   // ── 事件層 ────────────────────────────────────────────
   function _bind_events() {
+    $(document).off("keydown.qf_exam").on("keydown.qf_exam", _kbd_handler);
     $body.on("click", ".qf-answer", function () {
       const seq = $(this).data("seq");
       const opt = $(this).data("opt");
