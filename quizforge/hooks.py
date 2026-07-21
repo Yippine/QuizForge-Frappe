@@ -49,6 +49,16 @@ boot_session = "quizforge.setup.boot_session.boot_session"
 # v15 desk 路由 = /app/{workspace-slug}（slug 全小寫）
 home_page = "app/ipas-exam"
 
+# 根路徑 "/" 強制導向 /app（Desk）：其他 app（如 LMS）在 website route "" 註冊了
+# 自己的首頁，優先序高於 home_page hook，導致根路徑被搶走。website_redirects 在
+# frappe.website.path_resolver.PathResolver.resolve() 一開始就呼叫
+# resolve_redirect()（早於任何 route/page 解析），是唯一能在 route 解析前
+# 攔截 "/" 的官方機制。source "/" 經 path_resolver 的 path.strip("/ ") 處理後
+# 會比對空字串，只精準命中根路徑，不影響其他頁面。
+website_redirects = [
+    {"source": "/", "target": "/app"},
+]
+
 # Each item in the list will be shown as an app in the apps page
 add_to_apps_screen = [
     {
