@@ -201,6 +201,7 @@ frappe.pages["practice-exam"].on_page_load = function (wrapper) {
     $body.find("#btn-kbd-hint").popover({
       trigger: "hover focus",
       html: true,
+      sanitize: false, // Bootstrap 預設 sanitizer 會剝掉 <kbd>；內容為自寫靜態字串，無注入面
       placement: "bottom",
       container: "body",
       title: "鍵盤快捷鍵",
