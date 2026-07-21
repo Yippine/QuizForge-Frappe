@@ -341,6 +341,7 @@ frappe.pages["practice-exam"].on_page_load = function (wrapper) {
   // ── 鍵盤快捷鍵 ────────────────────────────────────────
   const KBD_HINTS = [
     ["A – D", "選擇對應選項"],
+    ["← / →", "上一題／下一題"],
     ["Enter", "下一題（最後一題＝交卷）"],
     ["Space", "清空本題作答"],
   ];
@@ -384,6 +385,22 @@ frappe.pages["practice-exam"].on_page_load = function (wrapper) {
       _render_nav();
       _render_progress();
     } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (state.current < state.questions.length - 1) {
+        state.current += 1;
+        _render_question();
+        _render_nav();
+      } else {
+        $body.find("#btn-submit").trigger("click"); // 最後一題：走同一條交卷確認流程
+      }
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      if (state.current > 0) {
+        state.current -= 1;
+        _render_question();
+        _render_nav();
+      }
+    } else if (e.key === "ArrowRight") {
       e.preventDefault();
       if (state.current < state.questions.length - 1) {
         state.current += 1;
