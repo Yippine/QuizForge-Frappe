@@ -135,12 +135,12 @@ frappe.pages["practice-leaderboard"].on_page_load = function (wrapper) {
 
     const body_rows = rows
       .map(function (row) {
-        const is_me = row.user === frappe.session.user;
+        const is_me = !!row.is_me;
         const medal = MEDALS[row.rank] ? `${MEDALS[row.rank]} ` : "";
         return `
           <tr class="${is_me ? "table-primary" : ""}">
             <td>${medal}${row.rank}</td>
-            <td>${esc(row.full_name || row.user)}${is_me ? '<span class="badge badge-primary ml-2">你</span>' : ""}</td>
+            <td>${esc(row.display_name)}${is_me ? '<span class="badge badge-primary ml-2">你</span>' : ""}</td>
             <td>${row.total_score ?? 0}</td>
             <td>${row.sessions ?? 0}</td>
             <td>${row.accuracy ?? 0}%</td>

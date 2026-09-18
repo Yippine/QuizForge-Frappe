@@ -245,6 +245,10 @@ class TestPracticeIntegration(FrappeTestCase):
         self.assertEqual(me["total_score"], expected_total)
         self.assertEqual(me["total_marks"], self.QB_COUNT * 2 * 2)
         self.assertEqual(me["rank"], 1)
+        self.assertTrue(me["is_me"])
+        for row in board["leaderboard"]:
+            self.assertNotIn("user", row, "leaderboard 不得外洩登入 email")
+            self.assertTrue(row["display_name"])
 
     def test_leaderboard_excludes_in_progress_and_expired(self):
         self._start()   # In Progress，未提交

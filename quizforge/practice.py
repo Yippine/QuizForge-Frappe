@@ -100,11 +100,11 @@ def _require_login():
         frappe.throw(_("請先登入後再開始練習"), frappe.PermissionError)
 
 
-def _get_owned_session(session):
-    """取得場次並驗證 owner（僅本人可存取）。"""
+def _get_owned_session(session, for_update=False):
+    """取得場次並驗證 owner（僅本人可存取）。for_update：鎖列防並發重複提交。"""
     if not session or not frappe.db.exists("Practice Session", session):
         frappe.throw(_("找不到練習場次：{0}").format(session))
-    doc = frappe.get_doc("Practice Session", session)
+    doc = frappe.get_doc("Practice Session", session, for_update=for_update)
     if doc.user != frappe.session.user:
         frappe.throw(_("您沒有權限存取此練習場次"), frappe.PermissionError)
     return doc
@@ -233,10 +233,7 @@ def start_session(subject=None, level=None, question_count=20, duration_minutes=
     pool = frappe.get_all(
         "Question Bank",
         filters=_question_filters(subject, level),
-        fields=[
-            "name", "question_text", "option_a", "option_b",
-            "option_c", "option_d", "correct_answer", "explanation", "mark",
-        ],
+        pluck="name",
         limit=0,
         ignore_permissions=True,
     )
@@ -257,7 +254,22 @@ def start_session(subject=None, level=None, question_count=20, duration_minutes=
     for name in stale:
         frappe.db.set_value("Practice Session", name, "status", "Expired")
 
-    picked = random.sample(pool, question_count)
+    # 只抽 name，再回查被抽中的題目內容（避免整池長文字欄位全載入）
+    picked_names = random.sample(pool, question_count)
+    by_name = {
+        q.name: q
+        for q in frappe.get_all(
+            "Question Bank",
+            filters={"name": ["in", picked_names]},
+            fields=[
+                "name", "question_text", "option_a", "option_b",
+                "option_c", "option_d", "correct_answer", "explanation", "mark",
+            ],
+            limit=0,
+            ignore_permissions=True,
+        )
+    }
+    picked = [by_name[n] for n in picked_names]
     started_at = now_datetime()
 
     doc = frappe.get_doc({
@@ -322,7 +334,7 @@ def get_session(session):
 def submit_session(session, answers):
     """提交作答並評分。answers = {seq: "A", ...}（JSON 字串或 dict）。"""
     _require_login()
-    doc = _get_owned_session(session)
+    doc = _get_owned_session(session, for_update=True)
 
     if doc.status != "In Progress":
         frappe.throw(_("此場次已結束（狀態：{0}），不可重複提交").format(doc.status))
@@ -390,7 +402,7 @@ def get_leaderboard(subject=None, level=None, limit=50):
         LEFT JOIN `tabUser` u ON u.name = ps.user
         WHERE {" AND ".join(conditions)}
         GROUP BY ps.user
-        ORDER BY total_score DESC
+        ORDER BY total_score DESC, accuracy DESC, sessions ASC, ps.user ASC
         """,
         values,
         as_dict=True,
@@ -399,8 +411,12 @@ def get_leaderboard(subject=None, level=None, limit=50):
     me = None
     for rank, row in enumerate(rows, start=1):
         row.rank = rank
-        if row.user == frappe.session.user:
+        row.is_me = row.user == frappe.session.user
+        if row.is_me:
             me = row
+        # 隱私：不對其他學員外洩登入 email
+        row.display_name = row.full_name or _("學員")
+        del row["user"]
 
     return {
         "leaderboard": rows[:limit],
