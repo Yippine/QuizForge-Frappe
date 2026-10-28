@@ -1,0 +1,99 @@
+{
+  "name": "Quiz Category Map",
+  "creation": "2026-05-27 00:00:00.000000",
+  "modified": "2026-05-27 00:00:00.000000",
+  "modified_by": "Administrator",
+  "owner": "Administrator",
+  "doctype": "DocType",
+  "module": "QuizForge",
+  "is_single": 0,
+  "is_child_table": 0,
+  "istable": 0,
+  "track_changes": 1,
+  "naming_rule": "By fieldname",
+  "autoname": "field:category_name",
+  "title_field": "category_name",
+  "search_fields": "category_name,lms_quiz",
+  "fields": [
+    {
+      "fieldname": "section_basic",
+      "fieldtype": "Section Break",
+      "label": "分類設定"
+    },
+    {
+      "fieldname": "category_name",
+      "fieldtype": "Data",
+      "label": "分類名稱",
+      "reqd": 1,
+      "unique": 1,
+      "in_list_view": 1,
+      "in_standard_filter": 1
+    },
+    {
+      "fieldname": "description",
+      "fieldtype": "Small Text",
+      "label": "說明"
+    },
+    {
+      "fieldname": "is_active",
+      "fieldtype": "Check",
+      "label": "啟用",
+      "default": "1",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "section_lms",
+      "fieldtype": "Section Break",
+      "label": "LMS 對應"
+    },
+    {
+      "fieldname": "lms_quiz",
+      "fieldtype": "Link",
+      "label": "LMS Quiz",
+      "options": "LMS Quiz",
+      "reqd": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "lms_course",
+      "fieldtype": "Link",
+      "label": "LMS Course",
+      "options": "LMS Course",
+      "description": "所屬課程，供篩選"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1,
+      "submit": 0,
+      "cancel": 0,
+      "report": 1,
+      "export": 1,
+      "import": 1,
+      "print": 1,
+      "email": 1
+    },
+    {
+      "role": "LMS Student",
+      "read": 1,
+      "write": 0,
+      "create": 0,
+      "delete": 0,
+      "submit": 0,
+      "cancel": 0,
+      "report": 0,
+      "export": 0,
+      "import": 0,
+      "print": 0,
+      "email": 0
+    }
+  ],
+  "actions": [],
+  "links": [],
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}
