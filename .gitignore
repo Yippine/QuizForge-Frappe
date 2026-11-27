@@ -259,6 +259,10 @@ __marimo__/
 
 # ── AI Core Secrets（本機環境變數，永不進版控）──────────────
 .ai-core/config/.env
+
+# ── AI Core runtime 鎖檔（hook 節流／圖譜髒旗標，不入版控；261028 i65）──
+.ai-core/graph-dirty.*
+.ai-core/.h13-throttle.*
 # --- END AI-CORE MANAGED ---
 # ============================================================
 # AI Core .gitignore 模板
